@@ -1,0 +1,4 @@
+plugins/discord-ai/node_modules/
+*.token
+.env
+.env.*

@@ -1,0 +1,18 @@
+{
+  "name": "discord-ai",
+  "description": "Onboard an AI subscription to Discord from a desktop CLI.",
+  "owner": {
+    "name": "Density Labs"
+  },
+  "plugins": [
+    {
+      "name": "discord-ai",
+      "description": "The desktop CLI speaks on Discord: direct messages, servers, and threads, inside org and seat rules.",
+      "version": "0.1.0",
+      "source": "./plugins/discord-ai",
+      "license": "MIT",
+      "keywords": ["discord", "mcp", "ai-subscription"],
+      "category": "productivity"
+    }
+  ]
+}

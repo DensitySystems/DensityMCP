@@ -1,0 +1,40 @@
+{
+  "name": "discord-ai",
+  "version": "0.1.0",
+  "description": "MCP connector that onboards an AI subscription to Discord from a desktop CLI.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Density Labs",
+  "bin": {
+    "discord-ai": "./dist/cli.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "skills",
+    "commands",
+    ".mcp.json",
+    "plugin.json",
+    "README.md",
+    "PRIVACY.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc --noEmit && esbuild src/cli.ts --bundle --platform=node --format=esm --outfile=dist/cli.js --banner:js=\"#!/usr/bin/env node\"",
+    "test": "tsx --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.18.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "discord-ai": {
+      "command": "bash",
+      "args": ["./bin/mcp.sh"]
+    }
+  }
+}
