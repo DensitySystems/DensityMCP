@@ -46,8 +46,8 @@ These checks were recorded for the first release, tag `v0.1.0` at commit `5884f4
 - [x] Tool titles and `readOnlyHint` / `destructiveHint` are set. Sends are additive (`destructiveHint: false`, `openWorldHint: true`). `rules_set` replaces the local rule file (`destructiveHint: true`). `template_create` is additive. `template_add` is idempotent and `openWorldHint: true`.
 - [x] Privacy note is `plugins/densitymcp/PRIVACY.md`
 - [x] No lab bot token is in the tree
-- [ ] Tag `v0.2.0` on https://github.com/DensitySystems/DensityMCP
-- [ ] Install from GitHub in a throwaway Grok home and run `densitymcp status`
+- [x] Tag `v0.2.0` on https://github.com/DensitySystems/DensityMCP (commit `95cbbdb`). Tag `v0.1.0` remains `5884f49`.
+- [x] Install from GitHub in a throwaway Grok home (`densitymcp@DensityMCP`) and run `densitymcp status`
 
 Checked on this workstation with a fake Discord API. A live server still needs the installer's own application from the Developer Portal. DensityMCP does not mint that application.
 
