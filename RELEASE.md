@@ -31,8 +31,8 @@ Then the four steps in the README. The skill `discord-ai` is part of the plugin.
 - [x] Tool titles and `readOnlyHint` / `destructiveHint` are set. Sends are additive (`destructiveHint: false`, `openWorldHint: true`). `rules_set` replaces the local rule file (`destructiveHint: true`).
 - [x] Privacy note is `plugins/discord-ai/PRIVACY.md`
 - [x] No lab bot token is in the tree
-- [ ] Tag `v0.1.0` on the public repository
-- [ ] Install from GitHub and run `discord-ai status`
+- [x] Tag `v0.1.0` on https://github.com/DensitySystems/discord-ai
+- [x] Install from GitHub in a throwaway Grok home and run `discord-ai status`
 
 Checked on this workstation with a fake Discord API. A live server still needs the installer's own application from step 1.
 
