@@ -1,17 +1,17 @@
 {
-  "name": "discord-ai",
-  "description": "Onboard an AI subscription to Discord from a desktop CLI.",
+  "name": "densitymcp",
+  "description": "DensityMCP onboards an AI subscription to Discord from a desktop CLI.",
   "owner": {
     "name": "Density Labs"
   },
   "plugins": [
     {
-      "name": "discord-ai",
-      "description": "The desktop CLI speaks on Discord: direct messages, servers, and threads, inside org and seat rules.",
-      "version": "0.1.0",
-      "source": "./plugins/discord-ai",
+      "name": "densitymcp",
+      "description": "Bot templates you can add to a server. The desktop CLI sends direct messages and answers in servers and threads, inside org and seat rules.",
+      "version": "0.2.0",
+      "source": "./plugins/densitymcp",
       "license": "MIT",
-      "keywords": ["discord", "mcp", "ai-subscription"],
+      "keywords": ["discord", "mcp", "densitymcp", "ai-subscription"],
       "category": "productivity"
     }
   ]

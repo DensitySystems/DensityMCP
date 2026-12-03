@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -12,6 +12,7 @@ export type Subscription = {
   botUserId: string;
   botUsername: string;
   tokenFile: string;
+  activeTemplateId?: string;
   steps: {
     token: boolean;
     invited: boolean;
@@ -26,12 +27,16 @@ export type HomeLayout = {
   subscriptionFile: string;
   rulesFile: string;
   cursorFile: string;
+  templatesFile: string;
 };
 
 export function defaultHome(): string {
-  const override = process.env.DISCORD_AI_HOME;
+  const override = process.env.DENSITYMCP_HOME || process.env.DISCORD_AI_HOME;
   if (override && override.trim()) return override;
-  return path.join(os.homedir(), ".discord-ai");
+  const next = path.join(os.homedir(), ".densitymcp");
+  const previous = path.join(os.homedir(), ".discord-ai");
+  if (!existsSync(next) && existsSync(previous)) return previous;
+  return next;
 }
 
 export function homeLayout(root: string): HomeLayout {
@@ -41,6 +46,7 @@ export function homeLayout(root: string): HomeLayout {
     subscriptionFile: path.join(root, "subscription.json"),
     rulesFile: path.join(root, "rules.json"),
     cursorFile: path.join(root, "cursors.json"),
+    templatesFile: path.join(root, "templates.json"),
   };
 }
 
@@ -105,6 +111,14 @@ export function saveRules(root: string, patch: RulesPatch): OperationRules {
     });
   }
   return next;
+}
+
+export function readStoreJson<T>(file: string): T | null {
+  return readJson<T>(file);
+}
+
+export function writeStoreJson(file: string, value: unknown): void {
+  writeJson(file, value);
 }
 
 function readJson<T>(file: string): T | null {

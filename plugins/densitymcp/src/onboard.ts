@@ -15,12 +15,19 @@ import type { OperationRules } from "./rules.ts";
 
 export const invitePermissions = "309237730368";
 
-export function inviteUrl(applicationId: string): string {
+export function inviteUrl(
+  applicationId: string,
+  options: { permissions?: string; guildId?: string } = {},
+): string {
   const params = new URLSearchParams({
     client_id: applicationId,
     scope: "bot applications.commands",
-    permissions: invitePermissions,
+    permissions: options.permissions ?? invitePermissions,
   });
+  if (options.guildId) {
+    params.set("guild_id", options.guildId);
+    params.set("disable_guild_select", "true");
+  }
   return `https://discord.com/oauth2/authorize?${params.toString()}`;
 }
 
@@ -77,7 +84,7 @@ export function nextStep(steps: StepState[]): StepState | null {
 export function desktopConfig(cliPath: string): string {
   const cursor = {
     mcpServers: {
-      "discord-ai": {
+      densitymcp: {
         command: "node",
         args: [cliPath, "mcp"],
       },
@@ -85,10 +92,10 @@ export function desktopConfig(cliPath: string): string {
   };
   return [
     "Grok",
-    `grok mcp add discord-ai -- node ${cliPath} mcp`,
+    `grok mcp add densitymcp -- node ${cliPath} mcp`,
     "",
     "Claude Code",
-    `claude mcp add discord-ai -- node ${cliPath} mcp`,
+    `claude mcp add densitymcp -- node ${cliPath} mcp`,
     "",
     "Cursor .cursor/mcp.json",
     JSON.stringify(cursor, null, 2),
@@ -154,7 +161,7 @@ export async function runOnboard(request: OnboardRequest): Promise<{
   }
 
   if (!subscription) {
-    throw new RuleError("Step 1 still needs a token file. Run: discord-ai onboard --token-file ~/.discord-ai/token --org \"Your Org\" --seat desk");
+    throw new RuleError("Step 1 still needs a token file. Run: densitymcp onboard --token-file ~/.densitymcp/token --org \"Your Org\" --seat desk");
   }
 
   let rules = readRules(layout.rulesFile);

@@ -1,10 +1,10 @@
-# discord-ai
+# DensityMCP
 
-A Grok marketplace with one plugin: onboard an AI subscription to Discord from a desktop CLI.
+A Grok marketplace with one plugin: onboard an AI subscription to Discord from a desktop CLI, and keep bot templates you can add to a server.
 
 ```bash
-grok plugin marketplace add DensitySystems/discord-ai
-grok plugin install discord-ai --trust
+grok plugin marketplace add DensitySystems/DensityMCP
+grok plugin install densitymcp --trust
 ```
 
-The four steps, the rules, and the tools are in [plugins/discord-ai/README.md](plugins/discord-ai/README.md). The release notes are in [RELEASE.md](RELEASE.md).
+The steps, the templates, and the tools are in [plugins/densitymcp/README.md](plugins/densitymcp/README.md).

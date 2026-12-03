@@ -8,7 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import type { DiscordApi } from "./discord.ts";
-import { createDiscordAiServer } from "./mcp.ts";
+import { createDensityMcpServer } from "./mcp.ts";
 
 const secret = "super-secret-token-value";
 const outsider = "100000000000000005";
@@ -53,7 +53,7 @@ function api(): DiscordApi & { opened: string[] } {
 }
 
 async function session(home: string, discord: DiscordApi) {
-  const server = createDiscordAiServer({ home, api: discord, secret });
+  const server = createDensityMcpServer({ home, api: discord, secret });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   const client = new Client({ name: "discord-ai-test", version: "0.1.0" });
@@ -76,6 +76,9 @@ test("the tool list is annotated for a directory listing", async () => {
     "subscription_mark",
     "rules_show",
     "rules_set",
+    "template_list",
+    "template_create",
+    "template_add",
     "discord_pm",
     "discord_say",
     "discord_reply",
@@ -114,5 +117,50 @@ test("a direct message outside the org is refused until a human says yes", async
   assert.equal(discord.opened[0], outsider);
   const status = payload(await client.callTool({ name: "subscription_status", arguments: {} }));
   assert.equal(status.text.includes(secret), false);
+  await client.close();
+});
+
+test("a bot template speaks with its own org rules after it is added to a server", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "discord-ai-mcp-"));
+  const discord = api();
+  const client = await session(home, discord);
+  const guild = "100000000000000009";
+
+  const created = payload(await client.callTool({
+    name: "template_create",
+    arguments: { name: "Front desk", org: "Lobby", seat: "greeter", summary: "Greets the room" },
+  }));
+  assert.equal(created.isError, false);
+  assert.match(created.text, /front-desk/);
+  assert.equal(created.text.includes(secret), false);
+
+  const added = payload(await client.callTool({
+    name: "template_add",
+    arguments: { template_id: "front-desk", guild_id: guild },
+  }));
+  assert.equal(added.isError, false);
+  assert.match(added.text, /client_id=100000000000000001/);
+  assert.match(added.text, new RegExp(`guild_id=${guild}`));
+  assert.match(added.text, /disable_guild_select=true/);
+  assert.equal(added.text.includes(secret), false);
+
+  await client.callTool({
+    name: "rules_set",
+    arguments: { org: "Acme", seat: "desk", org_member_ids: [outsider] },
+  });
+
+  const active = payload(await client.callTool({
+    name: "discord_pm",
+    arguments: { user_id: outsider, content: "hello from the seat" },
+  }));
+  assert.equal(active.isError, false);
+
+  const templated = payload(await client.callTool({
+    name: "discord_pm",
+    arguments: { user_id: outsider, content: "hello from the template", template_id: "front-desk" },
+  }));
+  assert.equal(templated.isError, true);
+  assert.match(templated.text, /human yes/);
+  assert.equal(templated.text.includes(secret), false);
   await client.close();
 });

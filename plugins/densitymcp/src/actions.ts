@@ -158,7 +158,7 @@ export async function readHistory(
 }
 
 export async function collectInbox(
-  deps: Deps & { botUserId: string },
+  deps: Deps & { botUserId: string; cursorPrefix?: string },
   cursors: Record<string, string>,
 ): Promise<{ messages: InboxItem[]; cursors: Record<string, string>; warnings: string[] }> {
   const rules = ready(deps);
@@ -177,10 +177,11 @@ export async function collectInbox(
       warnings.push(error instanceof Error ? error.message : "Could not read a channel.");
       continue;
     }
-    const cursor = next[channel.id];
+    const key = deps.cursorPrefix ? `${deps.cursorPrefix}:${channel.id}` : channel.id;
+    const cursor = next[key];
     if (!cursor) {
       const newest = rows[0];
-      if (newest) next[channel.id] = newest.id;
+      if (newest) next[key] = newest.id;
       continue;
     }
     const unseen = rows.filter((row) => BigInt(row.id) > BigInt(cursor) && row.author.id !== deps.botUserId);
@@ -196,7 +197,7 @@ export async function collectInbox(
       });
     }
     const newest = rows[0];
-    if (newest && BigInt(newest.id) > BigInt(cursor)) next[channel.id] = newest.id;
+    if (newest && BigInt(newest.id) > BigInt(cursor)) next[key] = newest.id;
   }
 
   return { messages: fresh, cursors: next, warnings };

@@ -18,7 +18,7 @@ export function placeOf(type: number): Place | "other" {
 
 export function assertRulesReady(rules: OperationRules | null): OperationRules {
   if (!rules?.org || !rules.seat) {
-    throw new RuleError("Set the org and the seat before sending. Use rules_set or discord-ai rules set.");
+    throw new RuleError("Set the org and the seat before sending. Use rules_set or densitymcp rules set.");
   }
   return rules;
 }

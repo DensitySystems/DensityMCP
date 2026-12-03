@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "discord-ai": {
+    "densitymcp": {
       "command": "bash",
       "args": ["./bin/mcp.sh"]
     }

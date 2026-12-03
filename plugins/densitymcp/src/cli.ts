@@ -5,6 +5,7 @@ import { checklist, desktopConfig, inviteUrl, nextStep, runOnboard } from "./onb
 import { startMcpServer } from "./mcp.ts";
 import type { RulesPatch } from "./rules.ts";
 import { defaultHome, homeLayout, readRules, readSubscription, saveRules } from "./store.ts";
+import { addTemplateToServer, createTemplate, listTemplates, templateView } from "./templates.ts";
 
 type FlagMap = Map<string, string[]>;
 
@@ -15,7 +16,10 @@ export type Parsed =
   | { command: "print-config" }
   | { command: "help" }
   | { command: "onboard"; tokenFile?: string; org?: string; seat?: string; guildId?: string; mark?: "invited" | "cli" }
-  | { command: "rules"; action: "show" | "set"; patch: RulesPatch };
+  | { command: "rules"; action: "show" | "set"; patch: RulesPatch }
+  | { command: "template"; action: "list" }
+  | { command: "template"; action: "create"; name: string; org: string; seat: string; summary?: string }
+  | { command: "template"; action: "add"; id: string; tokenFile?: string; guildId: string };
 
 export function parseCommand(argv: string[]): Parsed {
   const [command, ...rest] = argv;
@@ -46,7 +50,29 @@ export function parseCommand(argv: string[]): Parsed {
     const setting = action === "set" || hasPatch(patch);
     return { command: "rules", action: setting ? "set" : "show", patch };
   }
-  throw new Error(`Unknown command ${command}. Try: discord-ai onboard`);
+  if (command === "template") {
+    const action = positionals[0] ?? "list";
+    if (action === "list") return { command: "template", action: "list" };
+    if (action === "create") {
+      const name = optional(flags, "name");
+      const org = optional(flags, "org");
+      const seat = optional(flags, "seat");
+      if (!name || !org || !seat) {
+        throw new Error("template create needs --name, --org, and --seat.");
+      }
+      return { command: "template", action: "create", name, org, seat, summary: optional(flags, "summary") };
+    }
+    if (action === "add") {
+      const id = optional(flags, "id");
+      const guildId = optional(flags, "guild");
+      if (!id || !guildId) {
+        throw new Error("template add needs --id and --guild.");
+      }
+      return { command: "template", action: "add", id, guildId, tokenFile: optional(flags, "token-file") };
+    }
+    throw new Error("template expects list, create, or add.");
+  }
+  throw new Error("Unknown command. Try: densitymcp onboard");
 }
 
 function patchFromFlags(flags: FlagMap): RulesPatch {
@@ -118,17 +144,21 @@ export function cliPath(): string {
   return path.resolve(path.dirname(here), "../dist/cli.js");
 }
 
-const helpText = `discord-ai onboards an AI subscription to Discord. The desktop CLI is the engine.
+const helpText = `DensityMCP onboards an AI subscription to Discord. The desktop CLI is the engine.
 
 1. Save the bot token in a mode 600 file and turn on Message Content Intent.
-   discord-ai onboard --token-file ~/.discord-ai/token --org "Your Org" --seat desk
+   densitymcp onboard --token-file ~/.densitymcp/token --org "Your Org" --seat desk
 2. Open the invite URL it prints and add the bot to the server.
-   discord-ai onboard --mark invited
+   densitymcp onboard --mark invited
 3. Org and seat rules are written in step 1 when you pass --org and --seat.
-   discord-ai rules show
+   densitymcp rules show
 4. Add the connector to the desktop CLI.
-   discord-ai print-config
-   discord-ai onboard --mark cli
+   densitymcp print-config
+   densitymcp onboard --mark cli
+
+Bot templates stay in DensityMCP. Discord still creates the application in the Developer Portal.
+   densitymcp template create --name "Front desk" --org "Your Org" --seat desk
+   densitymcp template add --id front-desk --token-file ~/.densitymcp/token --guild <server id>
 
 The bot can send direct messages, answer in servers, and answer in threads, inside those rules.
 `;
@@ -162,7 +192,7 @@ async function main(argv: string[]): Promise<void> {
     }
     const next = nextStep(steps);
     const lines = [
-      "AI subscription",
+      "DensityMCP",
       "engine: desktop CLI",
       `org: ${rules?.org || subscription?.org || "(not set)"}`,
       `seat: ${rules?.seat || subscription?.seat || "(not set)"}`,
@@ -194,6 +224,27 @@ async function main(argv: string[]): Promise<void> {
     process.stdout.write(`${lines.join("\n")}\n`);
     return;
   }
+  if (parsed.command === "template") {
+    if (parsed.action === "list") {
+      const templates = listTemplates(home).map(templateView);
+      process.stdout.write(`${JSON.stringify({ templates }, null, 2)}\n`);
+      return;
+    }
+    if (parsed.action === "create") {
+      const template = createTemplate(home, parsed);
+      process.stdout.write(`${JSON.stringify(templateView(template), null, 2)}\n`);
+      return;
+    }
+    const added = await addTemplateToServer({
+      home,
+      id: parsed.id,
+      guildId: parsed.guildId,
+      tokenFile: parsed.tokenFile,
+    });
+    process.stdout.write(`${JSON.stringify({ template: added.view, invite: added.invite }, null, 2)}\n`);
+    return;
+  }
+  if (parsed.command !== "rules") return;
   if (parsed.action === "show") {
     const rules = readRules(homeLayout(home).rulesFile);
     process.stdout.write(`${JSON.stringify(rules ?? { ready: false }, null, 2)}\n`);
@@ -206,7 +257,7 @@ async function main(argv: string[]): Promise<void> {
 const invokedDirectly = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invokedDirectly) {
   main(process.argv.slice(2)).catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : "discord-ai failed";
+    const message = error instanceof Error ? error.message : "densitymcp failed";
     process.stderr.write(`${message}\n`);
     process.exitCode = 1;
   });

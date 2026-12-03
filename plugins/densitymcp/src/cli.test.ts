@@ -18,6 +18,14 @@ test("onboarding flags stay a short command", () => {
   assert.deepEqual(parseCommand(["onboard", "--mark", "invited"]).command, "onboard");
 });
 
+test("template create keeps the name, org, and seat together", () => {
+  const parsed = parseCommand(["template", "create", "--name", "Front desk", "--org", "Acme", "--seat", "desk"]);
+  assert.equal(parsed.command, "template");
+  if (parsed.command !== "template" || parsed.action !== "create") return;
+  assert.equal(parsed.name, "Front desk");
+  assert.equal(parsed.seat, "desk");
+});
+
 test("rules set collects repeated channels and gates", () => {
   const parsed = parseCommand([
     "rules",

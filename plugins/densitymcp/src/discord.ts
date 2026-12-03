@@ -65,7 +65,7 @@ export function createDiscordApi(token: string, fetchImpl: FetchImpl = fetch): D
         headers: {
           Authorization: `Bot ${token}`,
           "Content-Type": "application/json",
-          "User-Agent": "discord-ai/0.1.0",
+          "User-Agent": "densitymcp/0.2.0",
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
