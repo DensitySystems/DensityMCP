@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 
-import { applyRulesPatch, prepareContent } from "./rules.ts";
+import { applyRulesPatch, defaultRules, prepareContent } from "./rules.ts";
+import { readRules, writeRules } from "./store.ts";
 
 test("the first rules need an org and a seat", () => {
   assert.throws(() => applyRulesPatch(null, { org: "Acme" }), /org and the seat/);
@@ -19,6 +23,18 @@ test("a later patch keeps fields that were not named", () => {
   assert.equal(next.allow.dm, false);
   assert.equal(next.allow.servers, true);
   assert.deepEqual(next.gates, ["Stay in the server."]);
+});
+
+test("a hand-edited rules file has to match the schema", () => {
+  const home = mkdtempSync(path.join(tmpdir(), "densitymcp-rules-"));
+  const file = path.join(home, "rules.json");
+  assert.equal(readRules(file), null);
+  writeFileSync(file, "{");
+  assert.throws(() => readRules(file), /not valid JSON/);
+  writeFileSync(file, JSON.stringify({ engine: "desktop-cli", allow: { dm: true } }));
+  assert.throws(() => readRules(file), /invalid/);
+  writeRules(file, defaultRules("Acme", "desk"));
+  assert.equal(readRules(file)?.seat, "desk");
 });
 
 test("silence and a token are not sent", () => {

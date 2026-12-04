@@ -2,6 +2,7 @@ import type { DiscordApi, DiscordMessage } from "./discord.ts";
 import { threadName } from "./ids.ts";
 import {
   assertChannelAllowed,
+  assertDmRecipients,
   assertHumanYes,
   assertPlace,
   assertRulesReady,
@@ -63,7 +64,8 @@ export async function say(
   const kind = place === "dm" ? "dm" : place === "thread" ? "thread" : "server";
   assertPlace(rules, kind);
   assertChannelAllowed(rules, channel);
-  if (input.userId) assertHumanYes(rules, input.userId, input.humanYes);
+  if (place === "dm") assertDmRecipients(rules, channel, input.humanYes);
+  else if (input.userId) assertHumanYes(rules, input.userId, input.humanYes);
   const prepared = prepareContent(input.content, deps.secret);
   if (!prepared.post) return { posted: false, reason: "silence" };
   const message = await deps.api.send(channel.id, prepared.text);
@@ -132,13 +134,11 @@ export async function openThread(
   assertPlace(rules, "thread");
   assertChannelAllowed(rules, channel);
   const prepared = prepareContent(input.content, deps.secret);
+  if (!prepared.post) return { posted: false, reason: "silence" };
   const name = threadName(input.name);
   const thread = input.messageId
     ? await deps.api.threadFromMessage(channel.id, input.messageId, name)
     : await deps.api.startThread(channel.id, name);
-  if (!prepared.post) {
-    return { posted: false, reason: "silence", threadId: thread.id };
-  }
   const message = await deps.api.send(thread.id, prepared.text);
   return { posted: true, channelId: thread.id, messageId: message.id, threadId: thread.id };
 }
@@ -170,19 +170,34 @@ export async function collectInbox(
   for (const channel of channels) {
     const place = placeOf(channel.type);
     if (place !== "dm" && place !== "server" && place !== "thread") continue;
+    const key = deps.cursorPrefix ? `${deps.cursorPrefix}:${channel.id}` : channel.id;
+    const cursor = next[key];
     let rows: DiscordMessage[] = [];
+    let truncated = false;
     try {
-      rows = await deps.api.recentMessages(channel.id, 20);
+      if (!cursor) {
+        rows = await deps.api.recentMessages(channel.id, inboxPageSize);
+      } else {
+        const page = await readSinceCursor(deps.api, channel.id, cursor);
+        rows = page.rows;
+        truncated = page.truncated;
+      }
     } catch (error) {
       warnings.push(error instanceof Error ? error.message : "Could not read a channel.");
       continue;
     }
-    const key = deps.cursorPrefix ? `${deps.cursorPrefix}:${channel.id}` : channel.id;
-    const cursor = next[key];
     if (!cursor) {
       const newest = rows[0];
       if (newest) next[key] = newest.id;
       continue;
+    }
+    if (truncated) {
+      const oldest = rows[rows.length - 1];
+      warnings.push(
+        oldest
+          ? `Channel ${channel.id} has messages newer than the cursor and older than ${oldest.id}. Those were not returned.`
+          : `Channel ${channel.id} has messages newer than the cursor that were not returned.`,
+      );
     }
     const unseen = rows.filter((row) => BigInt(row.id) > BigInt(cursor) && row.author.id !== deps.botUserId);
     unseen.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
@@ -251,4 +266,28 @@ async function watchChannels(api: DiscordApi, rules: OperationRules, warnings: s
   }
 
   return [...found.values()];
+}
+
+const inboxPageSize = 100;
+const inboxMaxPages = 5;
+
+async function readSinceCursor(
+  api: DiscordApi,
+  channelId: string,
+  cursor: string,
+): Promise<{ rows: DiscordMessage[]; truncated: boolean }> {
+  const pages: DiscordMessage[][] = [];
+  let before: string | undefined;
+  for (let page = 0; page < inboxMaxPages; page += 1) {
+    const rows = await api.recentMessages(channelId, inboxPageSize, before);
+    if (rows.length === 0) return { rows: pages.flat(), truncated: false };
+    pages.push(rows);
+    const oldest = rows[rows.length - 1];
+    if (!oldest) return { rows: pages.flat(), truncated: false };
+    const reached = rows.some((row) => BigInt(row.id) <= BigInt(cursor));
+    if (reached || rows.length < inboxPageSize) return { rows: pages.flat(), truncated: false };
+    if (page === inboxMaxPages - 1) return { rows: pages.flat(), truncated: true };
+    before = oldest.id;
+  }
+  return { rows: [], truncated: false };
 }

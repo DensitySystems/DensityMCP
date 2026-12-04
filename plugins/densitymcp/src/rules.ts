@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export type OperationRules = {
   org: string;
   seat: string;
@@ -17,7 +19,7 @@ export type OperationRules = {
 export const defaultGates = [
   "Do not send credentials, tokens, or private keys.",
   "Do not move money or promise payment.",
-  "A human yes is required before a direct message to someone outside the org.",
+  "A human yes is required before a direct message to someone outside the org. human_yes on the tool call is the model's statement, not a separate confirmation.",
   "Answer in the channel or thread where the person wrote.",
   "Keep each message under 2000 characters.",
 ];
@@ -74,6 +76,37 @@ function cleanIdList(values: string[], label: string): string[] {
     }
     return value;
   });
+}
+
+const snowflake = /^\d{17,20}$/;
+
+export const rulesSchema = z
+  .object({
+    org: z.string().trim().min(1).max(80),
+    seat: z.string().trim().min(1).max(80),
+    engine: z.literal("desktop-cli"),
+    guildId: z.string().regex(/^(?:\d{17,20})?$/),
+    allow: z
+      .object({
+        dm: z.boolean(),
+        servers: z.boolean(),
+        threads: z.boolean(),
+      })
+      .strict(),
+    channelIds: z.array(z.string().regex(snowflake)).max(100),
+    orgMemberIds: z.array(z.string().regex(snowflake)).max(100),
+    humanYesOutsideOrg: z.boolean(),
+    gates: z.array(z.string().trim().min(1).max(200)).max(20),
+  })
+  .strict();
+
+export function parseStoredRules(value: unknown): OperationRules {
+  const parsed = rulesSchema.safeParse(value);
+  if (!parsed.success) {
+    const where = parsed.error.issues[0]?.path.join(".") || "rules";
+    throw new RuleError(`rules.json has an invalid ${where}. Fix the file or set the rules again.`);
+  }
+  return parsed.data;
 }
 
 export function applyRulesPatch(current: OperationRules | null, patch: RulesPatch): OperationRules {

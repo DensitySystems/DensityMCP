@@ -3258,8 +3258,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path5) {
-      let input = path5;
+    function removeDotSegments(path6) {
+      let input = path6;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3333,11 +3333,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path5) {
-      if (path5 === "" || path5[0] === "/") {
-        return removeDotSegments(path5);
+    function removeDotSegmentsRelative(path6) {
+      if (path6 === "" || path6[0] === "/") {
+        return removeDotSegments(path6);
       }
-      const segments = path5.split("/");
+      const segments = path6.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3700,8 +3700,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path5 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path5 && path5 !== "/" ? path5 : void 0;
+        const path6 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path6 && path6 !== "/" ? path6 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7252,11 +7252,11 @@ var require_dist = __commonJS({
 });
 
 // src/cli.ts
-import path4 from "node:path";
-import { fileURLToPath } from "node:url";
+import path5 from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // src/onboard.ts
-import path2 from "node:path";
+import path3 from "node:path";
 
 // src/ids.ts
 var snowflakePattern = /^\d{17,20}$/;
@@ -7270,6 +7270,23 @@ function threadName(name) {
   const cleaned = name.replace(/\s+/g, " ").trim();
   const base = cleaned.length > 0 ? cleaned : "thread";
   return base.slice(0, 100);
+}
+
+// src/version.ts
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+var cached;
+function productVersion() {
+  if (cached) return cached;
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const file = path.resolve(here, "..", "package.json");
+  const parsed = JSON.parse(readFileSync(file, "utf8"));
+  if (typeof parsed.version !== "string" || !/^\d+\.\d+\.\d+$/.test(parsed.version)) {
+    throw new Error("package.json version must be major.minor.patch.");
+  }
+  cached = parsed.version;
+  return cached;
 }
 
 // src/discord.ts
@@ -7301,15 +7318,15 @@ function publicDiscordStatus(status) {
   return `Discord returned status ${status}.`;
 }
 function createDiscordApi(token, fetchImpl = fetch) {
-  async function request(method, path5, body) {
+  async function request(method, path6, body) {
     let response;
     try {
-      response = await fetchImpl(API + path5, {
+      response = await fetchImpl(API + path6, {
         method,
         headers: {
           Authorization: `Bot ${token}`,
           "Content-Type": "application/json",
-          "User-Agent": "densitymcp/0.2.0"
+          "User-Agent": `densitymcp/${productVersion()}`
         },
         body: body === void 0 ? void 0 : JSON.stringify(body)
       });
@@ -7347,9 +7364,11 @@ function createDiscordApi(token, fetchImpl = fetch) {
       const rows = await request("GET", "/users/@me/channels");
       return asList(rows).map(asChannel).filter((channel) => channel.type === 1);
     },
-    async recentMessages(channelId, limit) {
-      const bounded = Math.min(50, Math.max(1, limit));
-      const rows = await request("GET", `/channels/${encodeURIComponent(channelId)}/messages?limit=${bounded}`);
+    async recentMessages(channelId, limit, before) {
+      const bounded = Math.min(100, Math.max(1, limit));
+      const query = new URLSearchParams({ limit: String(bounded) });
+      if (before) query.set("before", before);
+      const rows = await request("GET", `/channels/${encodeURIComponent(channelId)}/messages?${query}`);
       return asList(rows).map((row) => asMessage(row, channelId));
     },
     async send(channelId, content, replyTo) {
@@ -7414,8 +7433,19 @@ function asChannel(value) {
     id: row.id,
     type: row.type,
     name: typeof row.name === "string" ? row.name : void 0,
-    parent_id: typeof row.parent_id === "string" ? row.parent_id : null
+    parent_id: typeof row.parent_id === "string" ? row.parent_id : null,
+    recipientIds: recipientIds(row)
   };
+}
+function recipientIds(row) {
+  if (!Array.isArray(row.recipients)) return [];
+  const ids = [];
+  for (const item of row.recipients) {
+    if (!item || typeof item !== "object" || !("id" in item)) continue;
+    const id = item.id;
+    if (typeof id === "string" && /^\d{17,20}$/.test(id)) ids.push(id);
+  }
+  return ids;
 }
 function asMessage(value, channelId) {
   const row = asRecord(value, "message");
@@ -7433,340 +7463,6 @@ function asMessage(value, channelId) {
       bot: author.bot === true
     }
   };
-}
-
-// src/rules.ts
-var defaultGates = [
-  "Do not send credentials, tokens, or private keys.",
-  "Do not move money or promise payment.",
-  "A human yes is required before a direct message to someone outside the org.",
-  "Answer in the channel or thread where the person wrote.",
-  "Keep each message under 2000 characters."
-];
-function defaultRules(org, seat, guildId = "") {
-  return {
-    org,
-    seat,
-    engine: "desktop-cli",
-    guildId,
-    allow: { dm: true, servers: true, threads: true },
-    channelIds: [],
-    orgMemberIds: [],
-    humanYesOutsideOrg: true,
-    gates: [...defaultGates]
-  };
-}
-var RuleError = class extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "RuleError";
-  }
-};
-function cleanName(value, label) {
-  const name = value.trim();
-  if (!name || name.length > 80) {
-    throw new RuleError(`${label} needs a name of 1 to 80 characters.`);
-  }
-  return name;
-}
-function cleanIdList(values, label) {
-  if (values.length > 100) {
-    throw new RuleError(`${label} can list at most 100 ids.`);
-  }
-  return values.map((value) => {
-    if (!/^\d{17,20}$/.test(value)) {
-      throw new RuleError(`${label} ids must be Discord snowflakes.`);
-    }
-    return value;
-  });
-}
-function applyRulesPatch(current, patch) {
-  if (!current && (!patch.org?.trim() || !patch.seat?.trim())) {
-    throw new RuleError("Name the org and the seat.");
-  }
-  const base = current ?? defaultRules(patch.org ?? "", patch.seat ?? "", patch.guildId ?? "");
-  const next = {
-    org: patch.org === void 0 ? base.org : cleanName(patch.org, "Org"),
-    seat: patch.seat === void 0 ? base.seat : cleanName(patch.seat, "Seat"),
-    engine: "desktop-cli",
-    guildId: patch.guildId === void 0 ? base.guildId : patch.guildId.trim(),
-    allow: {
-      dm: patch.dm ?? base.allow.dm,
-      servers: patch.servers ?? base.allow.servers,
-      threads: patch.threads ?? base.allow.threads
-    },
-    channelIds: patch.channelIds === void 0 ? base.channelIds : cleanIdList(patch.channelIds, "Channel"),
-    orgMemberIds: patch.orgMemberIds === void 0 ? base.orgMemberIds : cleanIdList(patch.orgMemberIds, "Org member"),
-    humanYesOutsideOrg: patch.humanYesOutsideOrg ?? base.humanYesOutsideOrg,
-    gates: patch.gates === void 0 ? base.gates : cleanGates(patch.gates)
-  };
-  if (next.guildId && !/^\d{17,20}$/.test(next.guildId)) {
-    throw new RuleError("Guild id must be a Discord snowflake.");
-  }
-  if (!next.org || !next.seat) {
-    throw new RuleError("Name the org and the seat.");
-  }
-  return next;
-}
-function cleanGates(gates) {
-  if (gates.length > 20) {
-    throw new RuleError("A seat can have at most 20 rules.");
-  }
-  return gates.map((gate) => {
-    const text2 = gate.trim();
-    if (!text2 || text2.length > 200) {
-      throw new RuleError("Each rule must be 1 to 200 characters.");
-    }
-    return text2;
-  });
-}
-function prepareContent(content, secret) {
-  const text2 = content.trim();
-  if (!text2 || text2.toUpperCase() === "SILENCE") {
-    return { post: false, reason: "silence" };
-  }
-  if (text2.length > 2e3) {
-    throw new RuleError("Discord messages must be 2000 characters or fewer.");
-  }
-  if (secret && text2.includes(secret)) {
-    throw new RuleError("That message contains the bot token. It was not sent.");
-  }
-  return { post: true, text: text2 };
-}
-
-// src/store.ts
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
-function defaultHome() {
-  const override = process.env.DENSITYMCP_HOME || process.env.DISCORD_AI_HOME;
-  if (override && override.trim()) return override;
-  const next = path.join(os.homedir(), ".densitymcp");
-  const previous = path.join(os.homedir(), ".discord-ai");
-  if (!existsSync(next) && existsSync(previous)) return previous;
-  return next;
-}
-function homeLayout(root) {
-  return {
-    root,
-    tokenFile: path.join(root, "token"),
-    subscriptionFile: path.join(root, "subscription.json"),
-    rulesFile: path.join(root, "rules.json"),
-    cursorFile: path.join(root, "cursors.json"),
-    templatesFile: path.join(root, "templates.json")
-  };
-}
-function readToken(file) {
-  let mode = 0;
-  let raw = "";
-  try {
-    mode = statSync(file).mode;
-    raw = readFileSync(file, "utf8");
-  } catch {
-    throw new RuleError("The bot token file is missing. Create it in step 1, mode 600, and run onboard again.");
-  }
-  if ((mode & 63) !== 0) {
-    throw new RuleError(`The token file is readable by other accounts. Run: chmod 600 ${file}`);
-  }
-  const token = raw.trim();
-  if (!token || /\s/.test(token)) {
-    throw new RuleError("The token file is empty or has extra lines. Put only the bot token in that file.");
-  }
-  return token;
-}
-function readSubscription(file) {
-  return readJson(file);
-}
-function writeSubscription(file, subscription) {
-  writeJson(file, subscription);
-}
-function readRules(file) {
-  const rules = readJson(file);
-  if (!rules) return null;
-  if (rules.engine !== "desktop-cli" || !rules.allow) return null;
-  return rules;
-}
-function writeRules(file, rules) {
-  writeJson(file, rules);
-}
-function readCursors(file) {
-  return readJson(file) ?? {};
-}
-function writeCursors(file, cursors) {
-  writeJson(file, cursors);
-}
-function saveRules(root, patch) {
-  const layout = homeLayout(root);
-  const next = applyRulesPatch(readRules(layout.rulesFile), patch);
-  writeRules(layout.rulesFile, next);
-  const existing = readSubscription(layout.subscriptionFile);
-  if (existing) {
-    writeSubscription(layout.subscriptionFile, {
-      ...existing,
-      org: next.org,
-      seat: next.seat,
-      guildId: next.guildId,
-      steps: { ...existing.steps, rules: true }
-    });
-  }
-  return next;
-}
-function readStoreJson(file) {
-  return readJson(file);
-}
-function writeStoreJson(file, value) {
-  writeJson(file, value);
-}
-function readJson(file) {
-  try {
-    return JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return null;
-  }
-}
-function writeJson(file, value) {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = `${file}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}
-`, { mode: 384 });
-  chmodSync(temporary, 384);
-  renameSync(temporary, file);
-  chmodSync(file, 384);
-}
-
-// src/onboard.ts
-var invitePermissions = "309237730368";
-function inviteUrl(applicationId, options = {}) {
-  const params = new URLSearchParams({
-    client_id: applicationId,
-    scope: "bot applications.commands",
-    permissions: options.permissions ?? invitePermissions
-  });
-  if (options.guildId) {
-    params.set("guild_id", options.guildId);
-    params.set("disable_guild_select", "true");
-  }
-  return `https://discord.com/oauth2/authorize?${params.toString()}`;
-}
-function checklist(subscription, rules) {
-  const tokenDone = Boolean(subscription?.steps.token && subscription.botUserId);
-  const rulesDone = Boolean(rules?.org && rules.seat);
-  return [
-    {
-      n: 1,
-      name: "Token",
-      done: tokenDone,
-      detail: tokenDone ? `Token file is saved. The bot is ${subscription?.botUsername}.` : "Create a Discord application, put the bot token in a mode 600 file, and turn on Message Content Intent."
-    },
-    {
-      n: 2,
-      name: "Invite",
-      done: Boolean(subscription?.steps.invited),
-      detail: subscription?.steps.invited ? "The bot has been added to the server." : "Open the invite URL and add the bot to the server."
-    },
-    {
-      n: 3,
-      name: "Rules",
-      done: rulesDone,
-      detail: rulesDone ? `Org ${rules?.org}, seat ${rules?.seat}.` : "Name the org and the seat. Those rules are what the AI subscription follows."
-    },
-    {
-      n: 4,
-      name: "Desktop CLI",
-      done: Boolean(subscription?.steps.cli),
-      detail: subscription?.steps.cli ? "The desktop CLI is running this connector." : "Add the MCP server to the desktop CLI, then mark this step done."
-    }
-  ];
-}
-function nextStep(steps) {
-  return steps.find((step) => !step.done) ?? null;
-}
-function desktopConfig(cliPath2) {
-  const cursor = {
-    mcpServers: {
-      densitymcp: {
-        command: "node",
-        args: [cliPath2, "mcp"]
-      }
-    }
-  };
-  return [
-    "Grok",
-    `grok mcp add densitymcp -- node ${cliPath2} mcp`,
-    "",
-    "Claude Code",
-    `claude mcp add densitymcp -- node ${cliPath2} mcp`,
-    "",
-    "Cursor .cursor/mcp.json",
-    JSON.stringify(cursor, null, 2)
-  ].join("\n");
-}
-async function runOnboard(request) {
-  const layout = homeLayout(request.home);
-  let subscription = readSubscription(layout.subscriptionFile);
-  if (request.mark) {
-    if (!subscription?.steps.token) {
-      throw new RuleError("Finish step 1 before marking a later step. Save the token file and run onboard.");
-    }
-    subscription = {
-      ...subscription,
-      steps: {
-        ...subscription.steps,
-        invited: request.mark === "invited" ? true : subscription.steps.invited,
-        cli: request.mark === "cli" ? true : subscription.steps.cli
-      }
-    };
-    writeSubscription(layout.subscriptionFile, subscription);
-  }
-  if (request.tokenFile) {
-    const tokenFile = path2.resolve(request.tokenFile);
-    const token = readToken(tokenFile);
-    const api = request.api ?? createDiscordApi(token);
-    const bot = await api.me();
-    const previous = subscription;
-    subscription = {
-      engine: "desktop-cli",
-      org: request.org?.trim() || previous?.org || "",
-      seat: request.seat?.trim() || previous?.seat || "",
-      guildId: request.guildId?.trim() || previous?.guildId || "",
-      botUserId: bot.id,
-      botUsername: bot.username,
-      tokenFile,
-      steps: {
-        token: true,
-        invited: previous?.steps.invited ?? false,
-        rules: previous?.steps.rules ?? false,
-        cli: previous?.steps.cli ?? false
-      }
-    };
-    writeSubscription(layout.subscriptionFile, subscription);
-  }
-  if (!subscription) {
-    throw new RuleError('Step 1 still needs a token file. Run: densitymcp onboard --token-file ~/.densitymcp/token --org "Your Org" --seat desk');
-  }
-  let rules = readRules(layout.rulesFile);
-  if (request.org?.trim() && request.seat?.trim()) {
-    const guildId = request.guildId?.trim() || rules?.guildId || subscription.guildId || "";
-    rules = {
-      ...rules ?? defaultRules(request.org.trim(), request.seat.trim(), guildId),
-      org: request.org.trim(),
-      seat: request.seat.trim(),
-      guildId,
-      engine: "desktop-cli"
-    };
-    writeRules(layout.rulesFile, rules);
-    subscription = {
-      ...subscription,
-      org: rules.org,
-      seat: rules.seat,
-      guildId: rules.guildId,
-      steps: { ...subscription.steps, rules: true }
-    };
-    writeSubscription(layout.subscriptionFile, subscription);
-  }
-  const steps = checklist(subscription, rules);
-  const invite = subscription.botUserId ? inviteUrl(subscription.botUserId) : "";
-  return { subscription, rules, steps, invite };
 }
 
 // node_modules/zod/v3/external.js
@@ -8247,8 +7943,8 @@ function getErrorMap() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path5, errorMaps, issueData } = params;
-  const fullPath = [...path5, ...issueData.path || []];
+  const { data, path: path6, errorMaps, issueData } = params;
+  const fullPath = [...path6, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -8364,11 +8060,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path5, key) {
+  constructor(parent, value, path6, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path5;
+    this._path = path6;
     this._key = key;
   }
   get path() {
@@ -11810,6 +11506,373 @@ var coerce = {
 };
 var NEVER = INVALID;
 
+// src/rules.ts
+var defaultGates = [
+  "Do not send credentials, tokens, or private keys.",
+  "Do not move money or promise payment.",
+  "A human yes is required before a direct message to someone outside the org. human_yes on the tool call is the model's statement, not a separate confirmation.",
+  "Answer in the channel or thread where the person wrote.",
+  "Keep each message under 2000 characters."
+];
+function defaultRules(org, seat, guildId = "") {
+  return {
+    org,
+    seat,
+    engine: "desktop-cli",
+    guildId,
+    allow: { dm: true, servers: true, threads: true },
+    channelIds: [],
+    orgMemberIds: [],
+    humanYesOutsideOrg: true,
+    gates: [...defaultGates]
+  };
+}
+var RuleError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "RuleError";
+  }
+};
+function cleanName(value, label) {
+  const name = value.trim();
+  if (!name || name.length > 80) {
+    throw new RuleError(`${label} needs a name of 1 to 80 characters.`);
+  }
+  return name;
+}
+function cleanIdList(values, label) {
+  if (values.length > 100) {
+    throw new RuleError(`${label} can list at most 100 ids.`);
+  }
+  return values.map((value) => {
+    if (!/^\d{17,20}$/.test(value)) {
+      throw new RuleError(`${label} ids must be Discord snowflakes.`);
+    }
+    return value;
+  });
+}
+var snowflake = /^\d{17,20}$/;
+var rulesSchema = external_exports.object({
+  org: external_exports.string().trim().min(1).max(80),
+  seat: external_exports.string().trim().min(1).max(80),
+  engine: external_exports.literal("desktop-cli"),
+  guildId: external_exports.string().regex(/^(?:\d{17,20})?$/),
+  allow: external_exports.object({
+    dm: external_exports.boolean(),
+    servers: external_exports.boolean(),
+    threads: external_exports.boolean()
+  }).strict(),
+  channelIds: external_exports.array(external_exports.string().regex(snowflake)).max(100),
+  orgMemberIds: external_exports.array(external_exports.string().regex(snowflake)).max(100),
+  humanYesOutsideOrg: external_exports.boolean(),
+  gates: external_exports.array(external_exports.string().trim().min(1).max(200)).max(20)
+}).strict();
+function parseStoredRules(value) {
+  const parsed = rulesSchema.safeParse(value);
+  if (!parsed.success) {
+    const where = parsed.error.issues[0]?.path.join(".") || "rules";
+    throw new RuleError(`rules.json has an invalid ${where}. Fix the file or set the rules again.`);
+  }
+  return parsed.data;
+}
+function applyRulesPatch(current, patch) {
+  if (!current && (!patch.org?.trim() || !patch.seat?.trim())) {
+    throw new RuleError("Name the org and the seat.");
+  }
+  const base = current ?? defaultRules(patch.org ?? "", patch.seat ?? "", patch.guildId ?? "");
+  const next = {
+    org: patch.org === void 0 ? base.org : cleanName(patch.org, "Org"),
+    seat: patch.seat === void 0 ? base.seat : cleanName(patch.seat, "Seat"),
+    engine: "desktop-cli",
+    guildId: patch.guildId === void 0 ? base.guildId : patch.guildId.trim(),
+    allow: {
+      dm: patch.dm ?? base.allow.dm,
+      servers: patch.servers ?? base.allow.servers,
+      threads: patch.threads ?? base.allow.threads
+    },
+    channelIds: patch.channelIds === void 0 ? base.channelIds : cleanIdList(patch.channelIds, "Channel"),
+    orgMemberIds: patch.orgMemberIds === void 0 ? base.orgMemberIds : cleanIdList(patch.orgMemberIds, "Org member"),
+    humanYesOutsideOrg: patch.humanYesOutsideOrg ?? base.humanYesOutsideOrg,
+    gates: patch.gates === void 0 ? base.gates : cleanGates(patch.gates)
+  };
+  if (next.guildId && !/^\d{17,20}$/.test(next.guildId)) {
+    throw new RuleError("Guild id must be a Discord snowflake.");
+  }
+  if (!next.org || !next.seat) {
+    throw new RuleError("Name the org and the seat.");
+  }
+  return next;
+}
+function cleanGates(gates) {
+  if (gates.length > 20) {
+    throw new RuleError("A seat can have at most 20 rules.");
+  }
+  return gates.map((gate) => {
+    const text2 = gate.trim();
+    if (!text2 || text2.length > 200) {
+      throw new RuleError("Each rule must be 1 to 200 characters.");
+    }
+    return text2;
+  });
+}
+function prepareContent(content, secret) {
+  const text2 = content.trim();
+  if (!text2 || text2.toUpperCase() === "SILENCE") {
+    return { post: false, reason: "silence" };
+  }
+  if (text2.length > 2e3) {
+    throw new RuleError("Discord messages must be 2000 characters or fewer.");
+  }
+  if (secret && text2.includes(secret)) {
+    throw new RuleError("That message contains the bot token. It was not sent.");
+  }
+  return { post: true, text: text2 };
+}
+
+// src/store.ts
+import { chmodSync, existsSync, mkdirSync, readFileSync as readFileSync2, renameSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path2 from "node:path";
+function defaultHome() {
+  const override = process.env.DENSITYMCP_HOME || process.env.DISCORD_AI_HOME;
+  if (override && override.trim()) return override;
+  const next = path2.join(os.homedir(), ".densitymcp");
+  const previous = path2.join(os.homedir(), ".discord-ai");
+  if (!existsSync(next) && existsSync(previous)) return previous;
+  return next;
+}
+function homeLayout(root) {
+  return {
+    root,
+    tokenFile: path2.join(root, "token"),
+    subscriptionFile: path2.join(root, "subscription.json"),
+    rulesFile: path2.join(root, "rules.json"),
+    cursorFile: path2.join(root, "cursors.json"),
+    templatesFile: path2.join(root, "templates.json")
+  };
+}
+function readToken(file) {
+  let mode = 0;
+  let raw = "";
+  try {
+    mode = statSync(file).mode;
+    raw = readFileSync2(file, "utf8");
+  } catch {
+    throw new RuleError("The bot token file is missing. Create it in step 1, mode 600, and run onboard again.");
+  }
+  if ((mode & 63) !== 0) {
+    throw new RuleError(`The token file is readable by other accounts. Run: chmod 600 ${file}`);
+  }
+  const token = raw.trim();
+  if (!token || /\s/.test(token)) {
+    throw new RuleError("The token file is empty or has extra lines. Put only the bot token in that file.");
+  }
+  return token;
+}
+function readSubscription(file) {
+  return readJson(file);
+}
+function writeSubscription(file, subscription) {
+  writeJson(file, subscription);
+}
+function readRules(file) {
+  let text2;
+  try {
+    text2 = readFileSync2(file, "utf8");
+  } catch {
+    return null;
+  }
+  let raw;
+  try {
+    raw = JSON.parse(text2);
+  } catch {
+    throw new RuleError("rules.json is not valid JSON. Fix the file or set the rules again.");
+  }
+  return parseStoredRules(raw);
+}
+function writeRules(file, rules) {
+  writeJson(file, rules);
+}
+function readCursors(file) {
+  return readJson(file) ?? {};
+}
+function writeCursors(file, cursors) {
+  writeJson(file, cursors);
+}
+function saveRules(root, patch) {
+  const layout = homeLayout(root);
+  const next = applyRulesPatch(readRules(layout.rulesFile), patch);
+  writeRules(layout.rulesFile, next);
+  const existing = readSubscription(layout.subscriptionFile);
+  if (existing) {
+    writeSubscription(layout.subscriptionFile, {
+      ...existing,
+      org: next.org,
+      seat: next.seat,
+      guildId: next.guildId,
+      steps: { ...existing.steps, rules: true }
+    });
+  }
+  return next;
+}
+function readStoreJson(file) {
+  return readJson(file);
+}
+function writeStoreJson(file, value) {
+  writeJson(file, value);
+}
+function readJson(file) {
+  try {
+    return JSON.parse(readFileSync2(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+function writeJson(file, value) {
+  mkdirSync(path2.dirname(file), { recursive: true });
+  const temporary = `${file}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}
+`, { mode: 384 });
+  chmodSync(temporary, 384);
+  renameSync(temporary, file);
+  chmodSync(file, 384);
+}
+
+// src/onboard.ts
+var invitePermissions = "309237730368";
+function inviteUrl(applicationId, options = {}) {
+  const params = new URLSearchParams({
+    client_id: applicationId,
+    scope: "bot applications.commands",
+    permissions: options.permissions ?? invitePermissions
+  });
+  if (options.guildId) {
+    params.set("guild_id", options.guildId);
+    params.set("disable_guild_select", "true");
+  }
+  return `https://discord.com/oauth2/authorize?${params.toString()}`;
+}
+function checklist(subscription, rules) {
+  const tokenDone = Boolean(subscription?.steps.token && subscription.botUserId);
+  const rulesDone = Boolean(rules?.org && rules.seat);
+  return [
+    {
+      n: 1,
+      name: "Token",
+      done: tokenDone,
+      detail: tokenDone ? `Token file is saved. The bot is ${subscription?.botUsername}.` : "Create a Discord application, put the bot token in a mode 600 file, and turn on Message Content Intent."
+    },
+    {
+      n: 2,
+      name: "Invite",
+      done: Boolean(subscription?.steps.invited),
+      detail: subscription?.steps.invited ? "The bot has been added to the server." : "Open the invite URL and add the bot to the server."
+    },
+    {
+      n: 3,
+      name: "Rules",
+      done: rulesDone,
+      detail: rulesDone ? `Org ${rules?.org}, seat ${rules?.seat}.` : "Name the org and the seat. Those rules are what the AI subscription follows."
+    },
+    {
+      n: 4,
+      name: "Desktop CLI",
+      done: Boolean(subscription?.steps.cli),
+      detail: subscription?.steps.cli ? "The desktop CLI is running this connector." : "Add the MCP server to the desktop CLI, then mark this step done."
+    }
+  ];
+}
+function nextStep(steps) {
+  return steps.find((step) => !step.done) ?? null;
+}
+function desktopConfig(cliPath2) {
+  const cursor = {
+    mcpServers: {
+      densitymcp: {
+        command: "node",
+        args: [cliPath2, "mcp"]
+      }
+    }
+  };
+  return [
+    "Grok",
+    `grok mcp add densitymcp -- node ${cliPath2} mcp`,
+    "",
+    "Claude Code",
+    `claude mcp add densitymcp -- node ${cliPath2} mcp`,
+    "",
+    "Cursor .cursor/mcp.json",
+    JSON.stringify(cursor, null, 2)
+  ].join("\n");
+}
+async function runOnboard(request) {
+  const layout = homeLayout(request.home);
+  let subscription = readSubscription(layout.subscriptionFile);
+  if (request.mark) {
+    if (!subscription?.steps.token) {
+      throw new RuleError("Finish step 1 before marking a later step. Save the token file and run onboard.");
+    }
+    subscription = {
+      ...subscription,
+      steps: {
+        ...subscription.steps,
+        invited: request.mark === "invited" ? true : subscription.steps.invited,
+        cli: request.mark === "cli" ? true : subscription.steps.cli
+      }
+    };
+    writeSubscription(layout.subscriptionFile, subscription);
+  }
+  if (request.tokenFile) {
+    const tokenFile = path3.resolve(request.tokenFile);
+    const token = readToken(tokenFile);
+    const api = request.api ?? createDiscordApi(token);
+    const bot = await api.me();
+    const previous = subscription;
+    subscription = {
+      engine: "desktop-cli",
+      org: request.org?.trim() || previous?.org || "",
+      seat: request.seat?.trim() || previous?.seat || "",
+      guildId: request.guildId?.trim() || previous?.guildId || "",
+      botUserId: bot.id,
+      botUsername: bot.username,
+      tokenFile,
+      steps: {
+        token: true,
+        invited: previous?.steps.invited ?? false,
+        rules: previous?.steps.rules ?? false,
+        cli: previous?.steps.cli ?? false
+      }
+    };
+    writeSubscription(layout.subscriptionFile, subscription);
+  }
+  if (!subscription) {
+    throw new RuleError('Step 1 still needs a token file. Run: densitymcp onboard --token-file ~/.densitymcp/token --org "Your Org" --seat desk');
+  }
+  let rules = readRules(layout.rulesFile);
+  if (request.org?.trim() && request.seat?.trim()) {
+    const guildId = request.guildId?.trim() || rules?.guildId || subscription.guildId || "";
+    rules = {
+      ...rules ?? defaultRules(request.org.trim(), request.seat.trim(), guildId),
+      org: request.org.trim(),
+      seat: request.seat.trim(),
+      guildId,
+      engine: "desktop-cli"
+    };
+    writeRules(layout.rulesFile, rules);
+    subscription = {
+      ...subscription,
+      org: rules.org,
+      seat: rules.seat,
+      guildId: rules.guildId,
+      steps: { ...subscription.steps, rules: true }
+    };
+    writeSubscription(layout.subscriptionFile, subscription);
+  }
+  const steps = checklist(subscription, rules);
+  const invite = subscription.botUserId ? inviteUrl(subscription.botUserId) : "";
+  return { subscription, rules, steps, invite };
+}
+
 // node_modules/zod/v4/core/core.js
 var NEVER2 = Object.freeze({
   status: "aborted"
@@ -11884,7 +11947,7 @@ __export(util_exports, {
   assertNever: () => assertNever,
   assertNotEqual: () => assertNotEqual,
   assignProp: () => assignProp,
-  cached: () => cached,
+  cached: () => cached2,
   captureStackTrace: () => captureStackTrace,
   cleanEnum: () => cleanEnum,
   cleanRegex: () => cleanRegex,
@@ -11949,7 +12012,7 @@ function jsonStringifyReplacer(_, value) {
     return value.toString();
   return value;
 }
-function cached(getter) {
+function cached2(getter) {
   const set = false;
   return {
     get value() {
@@ -12006,10 +12069,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path5) {
-  if (!path5)
+function getElementAtPath(obj, path6) {
+  if (!path6)
     return obj;
-  return path5.reduce((acc, key) => acc?.[key], obj);
+  return path6.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -12038,7 +12101,7 @@ var captureStackTrace = Error.captureStackTrace ? Error.captureStackTrace : (...
 function isObject(data) {
   return typeof data === "object" && data !== null && !Array.isArray(data);
 }
-var allowsEval = cached(() => {
+var allowsEval = cached2(() => {
   if (typeof navigator !== "undefined" && navigator?.userAgent?.includes("Cloudflare")) {
     return false;
   }
@@ -12329,11 +12392,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path5, issues) {
+function prefixIssues(path6, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path5);
+    iss.path.unshift(path6);
     return iss;
   });
 }
@@ -13535,7 +13598,7 @@ function handleOptionalObjectResult(result, final, key, input) {
 }
 var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   $ZodType.init(inst, def);
-  const _normalized = cached(() => {
+  const _normalized = cached2(() => {
     const keys = Object.keys(def.shape);
     for (const k of keys) {
       if (!(def.shape[k] instanceof $ZodType)) {
@@ -13770,7 +13833,7 @@ var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnio
     }
     return propValues;
   });
-  const disc = cached(() => {
+  const disc = cached2(() => {
     const opts = def.options;
     const map = /* @__PURE__ */ new Map();
     for (const o of opts) {
@@ -15746,11 +15809,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path5) {
-  if (path5.length === 0) {
+function getDotPath(path6) {
+  if (path6.length === 0) {
     return "object root";
   }
-  return path5.reduce((acc, seg, index) => {
+  return path6.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -22119,6 +22182,17 @@ function assertHumanYes(rules, userId, humanYes) {
     "This direct message is to someone outside the org. The rules require a human yes. Ask, then call again with human_yes true."
   );
 }
+function assertDmRecipients(rules, channel, humanYes) {
+  const recipients = channel.recipientIds ?? [];
+  if (recipients.length === 0) {
+    throw new RuleError(
+      "This direct message channel has no recipient on record, so the outside-org check cannot run. It was not sent."
+    );
+  }
+  for (const recipientId of recipients) {
+    assertHumanYes(rules, recipientId, humanYes);
+  }
+}
 function requirePlace(channel, expected) {
   const place = placeOf(channel.type);
   if (place === "other") {
@@ -22154,7 +22228,8 @@ async function say(deps, input) {
   const kind = place === "dm" ? "dm" : place === "thread" ? "thread" : "server";
   assertPlace(rules, kind);
   assertChannelAllowed(rules, channel);
-  if (input.userId) assertHumanYes(rules, input.userId, input.humanYes);
+  if (place === "dm") assertDmRecipients(rules, channel, input.humanYes);
+  else if (input.userId) assertHumanYes(rules, input.userId, input.humanYes);
   const prepared = prepareContent(input.content, deps.secret);
   if (!prepared.post) return { posted: false, reason: "silence" };
   const message = await deps.api.send(channel.id, prepared.text);
@@ -22203,11 +22278,9 @@ async function openThread(deps, input) {
   assertPlace(rules, "thread");
   assertChannelAllowed(rules, channel);
   const prepared = prepareContent(input.content, deps.secret);
+  if (!prepared.post) return { posted: false, reason: "silence" };
   const name = threadName(input.name);
   const thread = input.messageId ? await deps.api.threadFromMessage(channel.id, input.messageId, name) : await deps.api.startThread(channel.id, name);
-  if (!prepared.post) {
-    return { posted: false, reason: "silence", threadId: thread.id };
-  }
   const message = await deps.api.send(thread.id, prepared.text);
   return { posted: true, channelId: thread.id, messageId: message.id, threadId: thread.id };
 }
@@ -22230,19 +22303,32 @@ async function collectInbox(deps, cursors) {
   for (const channel of channels) {
     const place = placeOf(channel.type);
     if (place !== "dm" && place !== "server" && place !== "thread") continue;
+    const key = deps.cursorPrefix ? `${deps.cursorPrefix}:${channel.id}` : channel.id;
+    const cursor = next[key];
     let rows = [];
+    let truncated = false;
     try {
-      rows = await deps.api.recentMessages(channel.id, 20);
+      if (!cursor) {
+        rows = await deps.api.recentMessages(channel.id, inboxPageSize);
+      } else {
+        const page = await readSinceCursor(deps.api, channel.id, cursor);
+        rows = page.rows;
+        truncated = page.truncated;
+      }
     } catch (error2) {
       warnings.push(error2 instanceof Error ? error2.message : "Could not read a channel.");
       continue;
     }
-    const key = deps.cursorPrefix ? `${deps.cursorPrefix}:${channel.id}` : channel.id;
-    const cursor = next[key];
     if (!cursor) {
       const newest2 = rows[0];
       if (newest2) next[key] = newest2.id;
       continue;
+    }
+    if (truncated) {
+      const oldest = rows[rows.length - 1];
+      warnings.push(
+        oldest ? `Channel ${channel.id} has messages newer than the cursor and older than ${oldest.id}. Those were not returned.` : `Channel ${channel.id} has messages newer than the cursor that were not returned.`
+      );
     }
     const unseen = rows.filter((row) => BigInt(row.id) > BigInt(cursor) && row.author.id !== deps.botUserId);
     unseen.sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : 1);
@@ -22306,9 +22392,27 @@ async function watchChannels(api, rules, warnings) {
   }
   return [...found.values()];
 }
+var inboxPageSize = 100;
+var inboxMaxPages = 5;
+async function readSinceCursor(api, channelId, cursor) {
+  const pages = [];
+  let before;
+  for (let page = 0; page < inboxMaxPages; page += 1) {
+    const rows = await api.recentMessages(channelId, inboxPageSize, before);
+    if (rows.length === 0) return { rows: pages.flat(), truncated: false };
+    pages.push(rows);
+    const oldest = rows[rows.length - 1];
+    if (!oldest) return { rows: pages.flat(), truncated: false };
+    const reached = rows.some((row) => BigInt(row.id) <= BigInt(cursor));
+    if (reached || rows.length < inboxPageSize) return { rows: pages.flat(), truncated: false };
+    if (page === inboxMaxPages - 1) return { rows: pages.flat(), truncated: true };
+    before = oldest.id;
+  }
+  return { rows: [], truncated: false };
+}
 
 // src/templates.ts
-import path3 from "node:path";
+import path4 from "node:path";
 var maxTemplates = 30;
 function templateSlug(name) {
   const id = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
@@ -22399,7 +22503,7 @@ async function addTemplateToServer(input) {
   const current = findTemplate(input.home, input.id);
   const layout = homeLayout(input.home);
   const chosen = input.tokenFile || current.tokenFile || (input.api ? "" : layout.tokenFile);
-  const tokenFile = chosen ? path3.resolve(chosen) : "";
+  const tokenFile = chosen ? path4.resolve(chosen) : "";
   const api = input.api ?? createDiscordApi(readToken(tokenFile));
   const bot = await api.me();
   const guildIds = current.guildIds.includes(guildId) ? current.guildIds : [...current.guildIds, guildId];
@@ -22473,7 +22577,7 @@ function writeTemplates(home, templates) {
 }
 
 // src/mcp.ts
-var snowflake = external_exports.string().regex(snowflakePattern, "must be a Discord snowflake");
+var snowflake2 = external_exports.string().regex(snowflakePattern, "must be a Discord snowflake");
 function text(payload) {
   return { content: [{ type: "text", text: JSON.stringify(payload, null, 2) }] };
 }
@@ -22491,7 +22595,7 @@ function failure(error2, secret) {
   return { isError: true, content: [{ type: "text", text: redact(exposed, secret) }] };
 }
 function createDensityMcpServer(options) {
-  const server = new McpServer({ name: "densitymcp", version: "0.2.0" });
+  const server = new McpServer({ name: "densitymcp", version: productVersion() });
   server.registerTool(
     "subscription_status",
     {
@@ -22584,13 +22688,13 @@ function createDensityMcpServer(options) {
       inputSchema: {
         org: external_exports.string().optional().describe("Org name."),
         seat: external_exports.string().optional().describe("Seat name."),
-        guild_id: snowflake.optional().describe("Server id."),
+        guild_id: snowflake2.optional().describe("Server id."),
         dm: external_exports.boolean().optional().describe("Allow direct messages."),
         servers: external_exports.boolean().optional().describe("Allow server channels."),
         threads: external_exports.boolean().optional().describe("Allow threads."),
         human_yes_outside_org: external_exports.boolean().optional().describe("Require a human yes before messaging someone outside the org."),
-        channel_ids: external_exports.array(snowflake).optional().describe("Replace the channel allowlist. Empty means every channel the bot can see."),
-        org_member_ids: external_exports.array(snowflake).optional().describe("Replace the org member ids."),
+        channel_ids: external_exports.array(snowflake2).optional().describe("Replace the channel allowlist. Empty means every channel the bot can see."),
+        org_member_ids: external_exports.array(snowflake2).optional().describe("Replace the org member ids."),
         gates: external_exports.array(external_exports.string()).optional().describe("Replace the written rules.")
       },
       annotations: {
@@ -22671,7 +22775,7 @@ function createDensityMcpServer(options) {
       description: "Apply a bot template and return the Discord invite URL for one server. The invite uses the bot already bound to the template. Discord has no API to mint a new application, so the token file must already exist.",
       inputSchema: {
         template_id: external_exports.string().min(1).max(40).describe("Template id from template_list."),
-        guild_id: snowflake.describe("Server to add the bot to.")
+        guild_id: snowflake2.describe("Server to add the bot to.")
       },
       annotations: {
         title: "Add a bot template to a server",
@@ -22705,9 +22809,9 @@ function createDensityMcpServer(options) {
       title: "Send a direct message",
       description: "Open a direct message with a user and send one message. Refuses when direct messages are off, when the text contains the token, or when a person outside the org lacks a human yes.",
       inputSchema: {
-        user_id: snowflake.describe("Recipient user id."),
+        user_id: snowflake2.describe("Recipient user id."),
         content: external_exports.string().describe("Message text. SILENCE sends nothing."),
-        human_yes: external_exports.boolean().optional().describe("True only after a person confirmed a message to someone outside the org."),
+        human_yes: external_exports.boolean().optional().describe("True when a person confirmed a direct message outside the org. This is the model's statement. DensityMCP does not verify it out of band."),
         template_id: external_exports.string().min(1).max(40).optional().describe("Speak as this bot template. Omit to use the active seat.")
       },
       annotations: {
@@ -22736,12 +22840,12 @@ function createDensityMcpServer(options) {
     "discord_say",
     {
       title: "Speak in a channel or thread",
-      description: "Post in a server channel, a thread, or an existing direct-message channel. The channel id decides which. Threads stay in the thread.",
+      description: "Post in a server channel, a thread, or an existing direct-message channel. A direct-message channel is checked against the recipients Discord reports, even when user_id is omitted. Threads stay in the thread.",
       inputSchema: {
-        channel_id: snowflake.describe("Server channel, thread, or direct-message channel id."),
+        channel_id: snowflake2.describe("Server channel, thread, or direct-message channel id."),
         content: external_exports.string().describe("Message text. SILENCE sends nothing."),
-        user_id: snowflake.optional().describe("Set when the message is aimed at one person outside the channel."),
-        human_yes: external_exports.boolean().optional().describe("True only after a person confirmed a message to someone outside the org."),
+        user_id: snowflake2.optional().describe("Set when the message is aimed at one person outside the channel."),
+        human_yes: external_exports.boolean().optional().describe("True when a person confirmed a direct message outside the org. This is the model's statement. DensityMCP does not verify it out of band."),
         template_id: external_exports.string().min(1).max(40).optional().describe("Speak as this bot template.")
       },
       annotations: {
@@ -22772,12 +22876,12 @@ function createDensityMcpServer(options) {
       title: "Reply in a server or thread",
       description: "Reply to a message in the same channel. Set thread true to open a thread on a server message and answer there. A channel that is already a thread gets the reply inside that thread.",
       inputSchema: {
-        channel_id: snowflake.describe("Channel or thread id of the message."),
-        message_id: snowflake.describe("Message to reply to."),
+        channel_id: snowflake2.describe("Channel or thread id of the message."),
+        message_id: snowflake2.describe("Message to reply to."),
         content: external_exports.string().describe("Reply text. SILENCE sends nothing."),
         thread: external_exports.boolean().optional().describe("Open a thread on a server message and put the reply there."),
         thread_name: external_exports.string().optional().describe("Thread title. Defaults to the start of the reply."),
-        user_id: snowflake.optional(),
+        user_id: snowflake2.optional(),
         human_yes: external_exports.boolean().optional(),
         template_id: external_exports.string().min(1).max(40).optional().describe("Speak as this bot template.")
       },
@@ -22817,10 +22921,10 @@ function createDensityMcpServer(options) {
       title: "Open a thread and speak",
       description: "Start a thread in a server channel, or from a message, and post the first line in that thread.",
       inputSchema: {
-        channel_id: snowflake.describe("Parent server channel id."),
+        channel_id: snowflake2.describe("Parent server channel id."),
         name: external_exports.string().min(1).max(100).describe("Thread title."),
         content: external_exports.string().describe("First message. SILENCE opens the thread without a message."),
-        message_id: snowflake.optional().describe("Start the thread from this message."),
+        message_id: snowflake2.optional().describe("Start the thread from this message."),
         template_id: external_exports.string().min(1).max(40).optional().describe("Speak as this bot template.")
       },
       annotations: {
@@ -22851,7 +22955,7 @@ function createDensityMcpServer(options) {
       title: "Read a channel or thread",
       description: "Read recent messages from a server channel, a thread, or a direct message the rules allow.",
       inputSchema: {
-        channel_id: snowflake,
+        channel_id: snowflake2,
         limit: external_exports.number().int().min(1).max(50).optional().describe("How many messages. Default 15."),
         template_id: external_exports.string().min(1).max(40).optional().describe("Read as this bot template.")
       },
@@ -23047,9 +23151,9 @@ function takeFlags(args) {
   return { positionals, flags };
 }
 function cliPath() {
-  const here = fileURLToPath(import.meta.url);
-  if (here.endsWith(`${path4.sep}dist${path4.sep}cli.js`)) return here;
-  return path4.resolve(path4.dirname(here), "../dist/cli.js");
+  const here = fileURLToPath2(import.meta.url);
+  if (here.endsWith(`${path5.sep}dist${path5.sep}cli.js`)) return here;
+  return path5.resolve(path5.dirname(here), "../dist/cli.js");
 }
 var helpText = `DensityMCP onboards an AI subscription to Discord. The desktop CLI is the engine.
 
@@ -23100,7 +23204,7 @@ async function main(argv) {
     }
     const next = nextStep(steps);
     const lines = [
-      "DensityMCP",
+      `DensityMCP ${productVersion()}`,
       "engine: desktop CLI",
       `org: ${rules2?.org || subscription?.org || "(not set)"}`,
       `seat: ${rules2?.seat || subscription?.seat || "(not set)"}`,
@@ -23168,7 +23272,7 @@ async function main(argv) {
   process.stdout.write(`${JSON.stringify(rules, null, 2)}
 `);
 }
-var invokedDirectly = process.argv[1] && path4.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+var invokedDirectly = process.argv[1] && path5.resolve(process.argv[1]) === fileURLToPath2(import.meta.url);
 if (invokedDirectly) {
   main(process.argv.slice(2)).catch((error2) => {
     const message = error2 instanceof Error ? error2.message : "densitymcp failed";

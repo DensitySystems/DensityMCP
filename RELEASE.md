@@ -18,14 +18,22 @@ grok plugin marketplace add /absolute/path/to/the/checkout
 grok plugin install densitymcp --trust
 ```
 
-From GitHub, after the repository is public:
+From GitHub, install the tag. Do not install the default branch.
 
 ```bash
-grok plugin marketplace add DensitySystems/DensityMCP
-grok plugin install densitymcp --trust
+grok plugin marketplace add DensitySystems/DensityMCP --git-ref v0.2.1
+grok plugin install DensitySystems/DensityMCP@v0.2.1#plugins/densitymcp --trust
 ```
 
+`--git-ref v0.2.1` stores the marketplace source as `refs/tags/v0.2.1`, so a later marketplace update does not follow `main`. The install line fetches that tag and checks the plugin out of `plugins/densitymcp`. A full commit SHA works in the same position (`DensitySystems/DensityMCP@<40-character-sha>#plugins/densitymcp`) and is verified after fetch.
+
+`--trust` loads the plugin's skills, command, and local MCP server without a second prompt. It does not grant a sandbox exception inside Discord. The server is `node dist/cli.js` on the installer's computer, and the bot token stays in that computer's token file. Trust means this repository's code runs with the installer's user privileges. Pin a tag or a commit before you grant it. Trusting the moving default branch trusts whatever that branch points at the next time the marketplace updates.
+
+Each GitHub release from v0.2.1 on carries `densitymcp-<version>.tar.gz` and a `.sha256` file for that archive. The archive is the plugin directory without `node_modules`. Check it with `sha256sum -c densitymcp-<version>.tar.gz.sha256`.
+
 Then the four steps in the README. The skill `densitymcp` is part of the plugin. Bot templates are `densitymcp template create` and `densitymcp template add`.
+
+GitHub Actions workflow `.github/workflows/check.yml` runs `npm ci`, `npm test`, `npm run build`, and `grok plugin validate plugins/densitymcp` on every push to `main`, every pull request, and every `v*` tag. The Grok CLI in that workflow is `@xai-official/grok@1.0.100`.
 
 ## v0.1.0
 
@@ -50,6 +58,20 @@ These checks were recorded for the first release, tag `v0.1.0` at commit `5884f4
 - [x] Install from GitHub in a throwaway Grok home (`densitymcp@DensityMCP`) and run `densitymcp status`
 
 Checked on this workstation with a fake Discord API. A live server still needs the installer's own application from the Developer Portal. DensityMCP does not mint that application.
+
+## v0.2.1
+
+- [x] `discord_say` into an open DM uses the channel recipients for the outside-org check
+- [x] `human_yes` is documented as the model's statement, in PRIVACY.md and the README
+- [x] Install docs pin `v0.2.1` and say what `--trust` grants
+- [x] `npm test` and `npm run build`
+- [x] `grok plugin validate plugins/densitymcp`
+- [x] `rules.json` is parsed with zod
+- [x] Inbox pages back toward the cursor and warns when the window is still short
+- [x] User-Agent version comes from `package.json`
+- [x] `SILENCE` does not open a thread
+- [ ] Tag `v0.2.1` and attach `densitymcp-0.2.1.tar.gz` plus its sha256
+- [ ] The tag workflow is green
 
 ## Later, if a hosted directory is required
 

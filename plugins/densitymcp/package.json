@@ -1,6 +1,6 @@
 {
   "name": "densitymcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "DensityMCP onboards an AI subscription to Discord and keeps bot templates you can add to a server.",
   "type": "module",
   "license": "MIT",

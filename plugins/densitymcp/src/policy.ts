@@ -5,6 +5,7 @@ export type Channel = {
   type: number;
   name?: string;
   parent_id?: string | null;
+  recipientIds?: string[];
 };
 
 export type Place = "dm" | "server" | "thread";
@@ -52,6 +53,18 @@ export function assertHumanYes(rules: OperationRules, userId: string, humanYes: 
   throw new RuleError(
     "This direct message is to someone outside the org. The rules require a human yes. Ask, then call again with human_yes true.",
   );
+}
+
+export function assertDmRecipients(rules: OperationRules, channel: Channel, humanYes: boolean): void {
+  const recipients = channel.recipientIds ?? [];
+  if (recipients.length === 0) {
+    throw new RuleError(
+      "This direct message channel has no recipient on record, so the outside-org check cannot run. It was not sent.",
+    );
+  }
+  for (const recipientId of recipients) {
+    assertHumanYes(rules, recipientId, humanYes);
+  }
 }
 
 export function requirePlace(channel: Channel, expected: Place): void {

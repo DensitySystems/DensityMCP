@@ -29,7 +29,7 @@ densitymcp print-config
 densitymcp onboard --mark cli
 ```
 
-Grok can install the plugin instead of writing the config by hand. See [RELEASE.md](../../RELEASE.md).
+Grok can install the plugin instead of writing the config by hand. Install a tag, not the default branch. See [RELEASE.md](../../RELEASE.md).
 
 Check progress with `densitymcp status`.
 
@@ -46,7 +46,9 @@ Open the URL it prints. That URL is locked to the server id you passed. The temp
 
 ## Rules
 
-The seat rules live in `~/.densitymcp/rules.json`. Direct messages, server channels, and threads are on by default. A direct message to someone who is not listed as an org member waits for a human yes.
+The seat rules live in `~/.densitymcp/rules.json`. Direct messages, server channels, and threads are on by default. A direct message to someone who is not listed as an org member waits for a human yes. That check also applies when `discord_say` posts into an open DM channel: the recipient comes from the channel, not from an optional user id.
+
+`human_yes: true` is the model's statement that a person agreed. DensityMCP does not confirm that out of band. A later version should require a code the person pastes, or an approval on a witness channel.
 
 ```bash
 densitymcp rules show

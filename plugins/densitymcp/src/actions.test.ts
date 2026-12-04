@@ -52,8 +52,10 @@ function harness(seed: Channel[]) {
     async listDmChannels() {
       return [...channels.values()].filter((channel) => channel.type === 1);
     },
-    async recentMessages(channelId) {
-      return apiMessages.get(channelId) ?? [];
+    async recentMessages(channelId, limit, before) {
+      const rows = [...(apiMessages.get(channelId) ?? [])].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? 1 : -1));
+      const filtered = before ? rows.filter((row) => BigInt(row.id) < BigInt(before)) : rows;
+      return filtered.slice(0, limit);
     },
     async send(channelId, content, replyTo) {
       sent.push({ channelId, content, replyTo });
@@ -167,6 +169,52 @@ test("a channel list blocks other rooms, and silence sends nothing", async () =>
   assert.equal(box.sent.length, 0);
 });
 
+test("an open direct message still waits for a human yes", async () => {
+  const outsiderDm: Channel = { id: dmChannel, type: 1, recipientIds: [outsider] };
+  const memberDm: Channel = { id: "100000000000000011", type: 1, recipientIds: [member] };
+  const blankDm: Channel = { id: "100000000000000012", type: 1, recipientIds: [] };
+  const groupDm: Channel = { id: "100000000000000013", type: 3, recipientIds: [member, outsider] };
+  const box = harness([outsiderDm, memberDm, blankDm, groupDm]);
+  const deps = { api: box.api, rules: rules(), secret: null };
+
+  await assert.rejects(
+    () => say(deps, { channelId: dmChannel, content: "hello", humanYes: false }),
+    /human yes/,
+  );
+  await assert.rejects(
+    () => say(deps, { channelId: dmChannel, content: "hello", userId: member, humanYes: false }),
+    /human yes/,
+  );
+  assert.equal(box.sent.length, 0);
+
+  const sent = await say(deps, { channelId: dmChannel, content: "hello", humanYes: true });
+  assert.equal(sent.posted, true);
+  assert.equal(box.sent[0]?.channelId, dmChannel);
+
+  const memberSent = await say(deps, { channelId: memberDm.id, content: "hello", humanYes: false });
+  assert.equal(memberSent.posted, true);
+
+  await assert.rejects(
+    () => say(deps, { channelId: blankDm.id, content: "hello", humanYes: true }),
+    /no recipient/,
+  );
+  await assert.rejects(
+    () => say(deps, { channelId: groupDm.id, content: "hello", humanYes: false }),
+    /human yes/,
+  );
+});
+
+test("silence does not open a thread", async () => {
+  const box = harness([server]);
+  const quiet = await openThread(
+    { api: box.api, rules: rules(), secret: null },
+    { channelId: serverChannel, name: "Launch", content: "SILENCE" },
+  );
+  assert.deepEqual(quiet, { posted: false, reason: "silence" });
+  assert.equal(box.threads.length, 0);
+  assert.equal(box.sent.length, 0);
+});
+
 test("opening a thread posts the first line in the new thread", async () => {
   const box = harness([server]);
   const result = await openThread(
@@ -193,4 +241,24 @@ test("the first inbox call marks the tip and the next call returns a new message
   assert.equal(second.messages.length, 1);
   assert.equal(second.messages[0]?.content, "new");
   assert.equal(second.messages[0]?.place, "server");
+});
+
+test("a full inbox page walks back toward the cursor and warns when the window is still short", async () => {
+  const box = harness([server]);
+  const cursor = "100000000000000100";
+  const rows = Array.from({ length: 600 }, (_item, index) => {
+    const id = String(100000000000000101n + BigInt(index));
+    return message(id, serverChannel, outsider, `m${index}`);
+  });
+  box.apiMessages.set(serverChannel, rows);
+  const deps = { api: box.api, rules: rules(), secret: null, botUserId: bot };
+  const caught = await collectInbox(deps, { [serverChannel]: cursor });
+  assert.equal(caught.messages.length, 500);
+  assert.equal(caught.warnings.length, 1);
+  assert.match(caught.warnings[0] ?? "", /were not returned/);
+  const ids = caught.messages.map((item) => BigInt(item.messageId));
+  const oldest = ids.reduce((low, id) => (id < low ? id : low));
+  assert.equal(oldest > BigInt(cursor), true);
+  assert.equal(caught.messages.some((item) => item.messageId === "100000000000000101"), false);
+  assert.equal(caught.cursors[serverChannel], "100000000000000700");
 });

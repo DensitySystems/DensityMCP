@@ -8,7 +8,7 @@
     {
       "name": "densitymcp",
       "description": "Bot templates you can add to a server. The desktop CLI sends direct messages and answers in servers and threads, inside org and seat rules.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "source": "./plugins/densitymcp",
       "license": "MIT",
       "keywords": ["discord", "mcp", "densitymcp", "ai-subscription"],

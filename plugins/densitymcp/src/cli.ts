@@ -6,6 +6,7 @@ import { startMcpServer } from "./mcp.ts";
 import type { RulesPatch } from "./rules.ts";
 import { defaultHome, homeLayout, readRules, readSubscription, saveRules } from "./store.ts";
 import { addTemplateToServer, createTemplate, listTemplates, templateView } from "./templates.ts";
+import { productVersion } from "./version.ts";
 
 type FlagMap = Map<string, string[]>;
 
@@ -192,7 +193,7 @@ async function main(argv: string[]): Promise<void> {
     }
     const next = nextStep(steps);
     const lines = [
-      "DensityMCP",
+      `DensityMCP ${productVersion()}`,
       "engine: desktop CLI",
       `org: ${rules?.org || subscription?.org || "(not set)"}`,
       `seat: ${rules?.seat || subscription?.seat || "(not set)"}`,

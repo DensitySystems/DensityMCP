@@ -27,7 +27,7 @@ A template is a bot definition inside DensityMCP: name, org, seat, and rules. Di
 
 Read the gates before the first send.
 
-- Direct message: `discord_pm`. If the person is outside the org, ask the human, then call again with `human_yes` true.
+- Direct message: `discord_pm`. If the person is outside the org, ask the human, then call again with `human_yes` true. An open DM channel passed to `discord_say` uses the same check on the channel's recipients. `human_yes` records your statement that a person agreed. It is not a separate confirmation from that person.
 - Server channel: `discord_say` or `discord_reply`.
 - Thread: `discord_reply` with `thread` true on a server message, `discord_say` when you already have the thread id, or `discord_thread` to open one.
 - New messages: `discord_inbox`. The first call only marks the current tip. Answer each later item in the same place.

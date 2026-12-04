@@ -1,6 +1,6 @@
 {
   "name": "densitymcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "DensityMCP onboards an AI subscription to Discord. Bot templates can be added to a server. The desktop CLI sends direct messages and answers in servers and threads, inside org and seat rules.",
   "author": {
     "name": "Density Labs"

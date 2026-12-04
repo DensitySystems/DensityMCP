@@ -10,4 +10,6 @@ Message text you ask the connector to send is posted to Discord. Message text th
 
 Discord also stores the messages, including direct messages. A Discord direct message is not end-to-end encrypted.
 
+The outside-org check is advisory. `human_yes` is a boolean on the tool call. The model can set it. DensityMCP does not ask a person through a separate channel, and it does not issue a one-time code. A later version should require a confirmation the model cannot mint, such as a code the person pastes or an approval on a witness channel. Until then, `human_yes: true` means the model says a person agreed.
+
 To stop the connector, remove it from the desktop CLI and delete `~/.densitymcp/`. Reset the bot token in the Discord Developer Portal if the file was copied.

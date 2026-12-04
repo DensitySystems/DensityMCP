@@ -17,6 +17,7 @@ import {
   saveRules,
   writeCursors,
 } from "./store.ts";
+import { productVersion } from "./version.ts";
 
 const snowflake = z.string().regex(snowflakePattern, "must be a Discord snowflake");
 
@@ -49,7 +50,7 @@ function failure(error: unknown, secret: string | null): ToolResult {
 }
 
 export function createDensityMcpServer(options: ServerOptions): McpServer {
-  const server = new McpServer({ name: "densitymcp", version: "0.2.0" });
+  const server = new McpServer({ name: "densitymcp", version: productVersion() });
 
   server.registerTool(
     "subscription_status",
@@ -273,7 +274,7 @@ export function createDensityMcpServer(options: ServerOptions): McpServer {
       inputSchema: {
         user_id: snowflake.describe("Recipient user id."),
         content: z.string().describe("Message text. SILENCE sends nothing."),
-        human_yes: z.boolean().optional().describe("True only after a person confirmed a message to someone outside the org."),
+        human_yes: z.boolean().optional().describe("True when a person confirmed a direct message outside the org. This is the model's statement. DensityMCP does not verify it out of band."),
         template_id: z.string().min(1).max(40).optional().describe("Speak as this bot template. Omit to use the active seat."),
       },
       annotations: {
@@ -303,12 +304,12 @@ export function createDensityMcpServer(options: ServerOptions): McpServer {
     "discord_say",
     {
       title: "Speak in a channel or thread",
-      description: "Post in a server channel, a thread, or an existing direct-message channel. The channel id decides which. Threads stay in the thread.",
+      description: "Post in a server channel, a thread, or an existing direct-message channel. A direct-message channel is checked against the recipients Discord reports, even when user_id is omitted. Threads stay in the thread.",
       inputSchema: {
         channel_id: snowflake.describe("Server channel, thread, or direct-message channel id."),
         content: z.string().describe("Message text. SILENCE sends nothing."),
         user_id: snowflake.optional().describe("Set when the message is aimed at one person outside the channel."),
-        human_yes: z.boolean().optional().describe("True only after a person confirmed a message to someone outside the org."),
+        human_yes: z.boolean().optional().describe("True when a person confirmed a direct message outside the org. This is the model's statement. DensityMCP does not verify it out of band."),
         template_id: z.string().min(1).max(40).optional().describe("Speak as this bot template."),
       },
       annotations: {

@@ -1,0 +1,30 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/densitymcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: plugins/densitymcp/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Install Grok CLI
+        working-directory: ${{ github.workspace }}
+        run: npm install -g @xai-official/grok@1.0.100
+      - name: Validate the plugin
+        working-directory: ${{ github.workspace }}
+        run: grok plugin validate plugins/densitymcp

@@ -1,5 +1,6 @@
 import { threadName } from "./ids.ts";
 import type { Channel } from "./policy.ts";
+import { productVersion } from "./version.ts";
 
 export class DiscordHttpError extends Error {
   readonly status: number;
@@ -26,7 +27,7 @@ export interface DiscordApi {
   listGuildChannels(guildId: string): Promise<Channel[]>;
   listOpenThreads(guildId: string): Promise<Channel[]>;
   listDmChannels(): Promise<Channel[]>;
-  recentMessages(channelId: string, limit: number): Promise<DiscordMessage[]>;
+  recentMessages(channelId: string, limit: number, before?: string): Promise<DiscordMessage[]>;
   send(channelId: string, content: string, replyTo?: string): Promise<DiscordMessage>;
   openDm(userId: string): Promise<Channel>;
   threadFromMessage(channelId: string, messageId: string, name: string): Promise<Channel>;
@@ -65,7 +66,7 @@ export function createDiscordApi(token: string, fetchImpl: FetchImpl = fetch): D
         headers: {
           Authorization: `Bot ${token}`,
           "Content-Type": "application/json",
-          "User-Agent": "densitymcp/0.2.0",
+          "User-Agent": `densitymcp/${productVersion()}`,
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
@@ -104,9 +105,11 @@ export function createDiscordApi(token: string, fetchImpl: FetchImpl = fetch): D
       const rows = await request("GET", "/users/@me/channels");
       return asList(rows).map(asChannel).filter((channel) => channel.type === 1);
     },
-    async recentMessages(channelId, limit) {
-      const bounded = Math.min(50, Math.max(1, limit));
-      const rows = await request("GET", `/channels/${encodeURIComponent(channelId)}/messages?limit=${bounded}`);
+    async recentMessages(channelId, limit, before) {
+      const bounded = Math.min(100, Math.max(1, limit));
+      const query = new URLSearchParams({ limit: String(bounded) });
+      if (before) query.set("before", before);
+      const rows = await request("GET", `/channels/${encodeURIComponent(channelId)}/messages?${query}`);
       return asList(rows).map((row) => asMessage(row, channelId));
     },
     async send(channelId, content, replyTo) {
@@ -176,7 +179,19 @@ export function asChannel(value: unknown): Channel {
     type: row.type,
     name: typeof row.name === "string" ? row.name : undefined,
     parent_id: typeof row.parent_id === "string" ? row.parent_id : null,
+    recipientIds: recipientIds(row),
   };
+}
+
+function recipientIds(row: Record<string, unknown>): string[] {
+  if (!Array.isArray(row.recipients)) return [];
+  const ids: string[] = [];
+  for (const item of row.recipients) {
+    if (!item || typeof item !== "object" || !("id" in item)) continue;
+    const id = (item as { id: unknown }).id;
+    if (typeof id === "string" && /^\d{17,20}$/.test(id)) ids.push(id);
+  }
+  return ids;
 }
 
 function asMessage(value: unknown, channelId: string): DiscordMessage {

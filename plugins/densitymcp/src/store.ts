@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, w
 import os from "node:os";
 import path from "node:path";
 
-import { applyRulesPatch, type OperationRules, type RulesPatch, RuleError } from "./rules.ts";
+import { applyRulesPatch, parseStoredRules, type OperationRules, type RulesPatch, RuleError } from "./rules.ts";
 
 export type Subscription = {
   engine: "desktop-cli";
@@ -78,10 +78,19 @@ export function writeSubscription(file: string, subscription: Subscription): voi
 }
 
 export function readRules(file: string): OperationRules | null {
-  const rules = readJson<OperationRules>(file);
-  if (!rules) return null;
-  if (rules.engine !== "desktop-cli" || !rules.allow) return null;
-  return rules;
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text) as unknown;
+  } catch {
+    throw new RuleError("rules.json is not valid JSON. Fix the file or set the rules again.");
+  }
+  return parseStoredRules(raw);
 }
 
 export function writeRules(file: string, rules: OperationRules): void {
