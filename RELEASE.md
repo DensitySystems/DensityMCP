@@ -70,8 +70,8 @@ Checked on this workstation with a fake Discord API. A live server still needs t
 - [x] Inbox pages back toward the cursor and warns when the window is still short
 - [x] User-Agent version comes from `package.json`
 - [x] `SILENCE` does not open a thread
-- [ ] Tag `v0.2.1` and attach `densitymcp-0.2.1.tar.gz` plus its sha256
-- [ ] The tag workflow is green
+- [x] Tag `v0.2.1` on commit `b0486b4`. Release assets: `densitymcp-0.2.1.tar.gz` and `densitymcp-0.2.1.tar.gz.sha256` (`959e71dcef57428482e93f5252679dc03a18df5032695d6099322182f337ba0f`). Tags `v0.1.0` and `v0.2.0` are unchanged.
+- [x] Workflow `check` passed on `main` and on tag `v0.2.1`
 
 ## Later, if a hosted directory is required
 
