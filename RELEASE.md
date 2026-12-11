@@ -6,7 +6,7 @@ This connector is a desktop CLI plugin. The bot token stays on the person's comp
 
 Discord has no public API that creates an application or a bot token. A DensityMCP bot template stores the name, org, seat, and rules, then `template add` returns an invite URL for one server. The application itself is still created in the Developer Portal.
 
-Discord's App Directory lists a Discord application. Each installer creates their own application in step 1. There is no shared Density Labs bot in this package.
+Discord's App Directory lists a Discord application. Each installer creates their own application in step 1. There is no shared Density Systems bot in this package.
 
 ## Marketplace this release uses
 

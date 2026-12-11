@@ -2,7 +2,7 @@
 
 Onboard an AI subscription to Discord. The desktop CLI is the engine. Bot templates live here and can be added to a server. The bot can send direct messages, answer in a server, and answer in a thread, inside the org and seat rules you set.
 
-The bot token stays in a file on this computer. This connector does not use the Density Labs bots.
+The bot token stays in a file on this computer. This connector does not use the Density Systems bots.
 
 ## Four steps
 
